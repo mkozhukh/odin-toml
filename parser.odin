@@ -557,10 +557,11 @@ parse_boolean :: proc(state: ^Parser_State) -> Value {
 parse_number_or_datetime :: proc(state: ^Parser_State) -> Value {
     start := state.pos
     
-    has_dash := false
     has_colon := false
     has_dot := false
     has_e := false
+    has_t := false
+    dash_count := 0
     
     for state.pos < len(state.input) {
         ch := state.input[state.pos]
@@ -568,9 +569,9 @@ parse_number_or_datetime :: proc(state: ^Parser_State) -> Value {
         if ch >= '0' && ch <= '9' {
             state.pos += 1
         } else if ch == '-' {
-            has_dash = true
+            dash_count += 1
             state.pos += 1
-        } else if ch == '+' {
+        } else if ch == '+' || ch == '_' || ch == 'Z'  {
             state.pos += 1
         } else if ch == ':' {
             has_colon = true
@@ -581,9 +582,8 @@ parse_number_or_datetime :: proc(state: ^Parser_State) -> Value {
         } else if ch == 'e' || ch == 'E' {
             has_e = true
             state.pos += 1
-        } else if ch == 'T' || ch == 'Z' {
-            state.pos += 1
-        } else if ch == '_' {
+        } else if ch == 'T' {
+            has_t = true
             state.pos += 1
         } else {
             break
@@ -592,8 +592,9 @@ parse_number_or_datetime :: proc(state: ^Parser_State) -> Value {
     
     value_str := state.input[start:state.pos]
     
-    if has_colon {
-        return time.Time{}
+    // Check if it's a datetime (YYYY-MM-DD or with time component)
+    if dash_count >= 2 || has_colon || has_t {
+        return parse_datetime_string(value_str)
     }
     
     if has_dot || has_e {
@@ -610,6 +611,59 @@ parse_number_or_datetime :: proc(state: ^Parser_State) -> Value {
     
     append(&state.errors, fmt.tprintf("Invalid number at line %d", state.line))
     return Null{}
+}
+
+parse_datetime_string :: proc(datetime_str: string) -> Value {
+    // Parse TOML datetime formats
+    // Supported formats:
+    // - 2025-05-27T07:32:00-08:00 (offset datetime)
+    // - 2025-05-27T07:32:00Z (UTC datetime)
+    // - 2025-05-27T07:32:00 (local datetime)
+    // - 2025-05-27 (local date)
+    
+    year, month, day: int
+    hour, minute, second: int
+    
+    // Try to parse the date part (YYYY-MM-DD)
+    if len(datetime_str) >= 10 {
+        year_str := datetime_str[0:4]
+        month_str := datetime_str[5:7]
+        day_str := datetime_str[8:10]
+        
+        if y, ok := strconv.parse_int(year_str); ok {
+            year = y
+        }
+        if m, ok := strconv.parse_int(month_str); ok {
+            month = m
+        }
+        if d, ok := strconv.parse_int(day_str); ok {
+            day = d
+        }
+    }
+    
+    // Check if there's a time component
+    if len(datetime_str) > 11 && (datetime_str[10] == 'T' || datetime_str[10] == ' ') {
+        // Parse time part (HH:MM:SS)
+        if len(datetime_str) >= 19 {
+            hour_str := datetime_str[11:13]
+            minute_str := datetime_str[14:16]
+            second_str := datetime_str[17:19]
+            
+            if h, ok := strconv.parse_int(hour_str); ok {
+                hour = h
+            }
+            if m, ok := strconv.parse_int(minute_str); ok {
+                minute = m
+            }
+            if s, ok := strconv.parse_int(second_str); ok {
+                second = s
+            }
+        }
+    }
+    
+    // Create time.Time from parsed components
+    t, _ := time.datetime_to_time(year, month, day, hour, minute, second, 0)
+    return t
 }
 
 parse_array :: proc(state: ^Parser_State) -> Value {

@@ -20,7 +20,15 @@ main :: proc() {
     defer delete(data)
     
     input := string(data)
+    
+    // Measure parsing time
+    start_time := time.now()
     result := parse(input)
+    parse_duration := time.since(start_time)
+    
+    // Output parsing time
+    fmt.printf("Parsing time: %v\n", parse_duration)
+    fmt.printf("File size: %d bytes\n", len(data))
     
     if result.success {
         fmt.println("Parse successful!")
