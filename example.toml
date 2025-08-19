@@ -1,0 +1,28 @@
+# Example TOML configuration file
+
+title = "Example Configuration"
+version = "1.0.0"
+
+[server]
+host = "localhost"
+port = 8080
+enable_ssl = false
+
+[database]
+connection_string = "postgresql://localhost/mydb"
+pool_size = 10
+timeout = 30
+
+[features]
+enabled = ["auth", "api", "websocket"]
+beta_features = ["realtime-sync", "ai-assist"]
+
+[[users]]
+name = "Alice"
+email = "alice@example.com"
+role = "admin"
+
+[[users]]
+name = "Bob"
+email = "bob@example.com"
+role = "user"
